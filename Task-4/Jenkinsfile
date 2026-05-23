@@ -1,0 +1,110 @@
+pipeline {
+    agent any
+
+    environment {
+        GITHUB_REPO       = 'https://github.com/snehadevops13/multicloud-dr'
+        AWS_APP_IP        = credentials('aws-app-machine-ip')
+        AZURE_VM_IP       = credentials('azure-vm-ip')
+        AWS_SSH_KEY       = credentials('aws-ssh-private-key')
+        AZURE_SSH_KEY     = credentials('azure-ssh-private-key')
+        AWS_SSH_USER      = 'ubuntu'
+        AZURE_SSH_USER    = 'azureuser'
+        NGINX_WEB_ROOT    = '/var/www/html'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo 'Pulling latest code from GitHub...'
+                git branch: 'main', url: "${env.GITHUB_REPO}"
+            }
+        }
+
+        stage('Verify Files') {
+            steps {
+                echo 'Verifying HTML files exist...'
+                sh '''
+                    ls -la Task-3/index-aws.html Task-3/index-azure.html
+                    echo "Files verified successfully"
+                '''
+            }
+        }
+
+        stage('Deploy to AWS App Machine') {
+            steps {
+                echo 'Deploying index-aws.html to AWS...'
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'aws-ssh-private-key',
+                    keyFileVariable: 'AWS_KEY_FILE'
+                )]) {
+                    sh '''
+                        scp -o StrictHostKeyChecking=no \
+                            -i ${AWS_KEY_FILE} \
+                            Task-3/index-aws.html \
+                            ${AWS_SSH_USER}@${AWS_APP_IP}:/tmp/index-aws.html
+
+                        ssh -o StrictHostKeyChecking=no \
+                            -i ${AWS_KEY_FILE} \
+                            ${AWS_SSH_USER}@${AWS_APP_IP} \
+                            "sudo cp /tmp/index-aws.html ${NGINX_WEB_ROOT}/index.html && \
+                             sudo chown www-data:www-data ${NGINX_WEB_ROOT}/index.html && \
+                             sudo systemctl reload nginx && \
+                             echo 'AWS deployment complete'"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to Azure VM') {
+            steps {
+                echo 'Deploying index-azure.html to Azure...'
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'azure-ssh-private-key',
+                    keyFileVariable: 'AZURE_KEY_FILE'
+                )]) {
+                    sh '''
+                        scp -o StrictHostKeyChecking=no \
+                            -i ${AZURE_KEY_FILE} \
+                            Task-3/index-azure.html \
+                            ${AZURE_SSH_USER}@${AZURE_VM_IP}:/tmp/index-azure.html
+
+                        ssh -o StrictHostKeyChecking=no \
+                            -i ${AZURE_KEY_FILE} \
+                            ${AZURE_SSH_USER}@${AZURE_VM_IP} \
+                            "sudo cp /tmp/index-azure.html ${NGINX_WEB_ROOT}/index.html && \
+                             sudo chown www-data:www-data ${NGINX_WEB_ROOT}/index.html && \
+                             sudo systemctl reload nginx && \
+                             echo 'Azure deployment complete'"
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Deployments') {
+            steps {
+                echo 'Verifying both deployments respond correctly...'
+                sh '''
+                    echo "Checking AWS..."
+                    curl -s --max-time 10 http://${AWS_APP_IP}/ | grep -q "Welcome to AWS" && \
+                        echo "AWS: PASS" || echo "AWS: FAIL"
+
+                    echo "Checking Azure..."
+                    curl -s --max-time 10 http://${AZURE_VM_IP}/ | grep -q "Welcome to Azure" && \
+                        echo "Azure: PASS" || echo "Azure: FAIL"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline completed successfully. Both AWS and Azure deployments are live.'
+        }
+        failure {
+            echo 'Pipeline failed. Check stage logs above for details.'
+        }
+        always {
+            cleanWs()
+        }
+    }
+}

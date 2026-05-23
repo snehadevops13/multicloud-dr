@@ -1,0 +1,106 @@
+---
+- name: Deploy custom index.html to AWS App Machine
+  hosts: aws_app
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Copy index-aws.html to Nginx web root
+      copy:
+        src: index-aws.html
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        backup: true
+
+    - name: Also place named copy for reference
+      copy:
+        src: index-aws.html
+        dest: /var/www/html/index-aws.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Configure Nginx default site to serve custom page
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          server {
+              listen 80 default_server;
+              listen [::]:80 default_server;
+
+              root /var/www/html;
+              index index.html index.htm;
+
+              server_name _;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Test Nginx configuration
+      command: nginx -t
+      changed_when: false
+
+    - name: Reload Nginx to apply configuration
+      systemd:
+        name: nginx
+        state: reloaded
+
+- name: Deploy custom index.html to Azure VM
+  hosts: azure_app
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Copy index-azure.html to Nginx web root
+      copy:
+        src: index-azure.html
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        backup: true
+
+    - name: Also place named copy for reference
+      copy:
+        src: index-azure.html
+        dest: /var/www/html/index-azure.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Configure Nginx default site to serve custom page
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          server {
+              listen 80 default_server;
+              listen [::]:80 default_server;
+
+              root /var/www/html;
+              index index.html index.htm;
+
+              server_name _;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Test Nginx configuration
+      command: nginx -t
+      changed_when: false
+
+    - name: Reload Nginx to apply configuration
+      systemd:
+        name: nginx
+        state: reloaded

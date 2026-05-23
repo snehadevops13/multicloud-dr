@@ -1,0 +1,50 @@
+---
+- name: Install and configure Nginx on all app machines
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Enable and start Nginx service
+      systemd:
+        name: nginx
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Verify Nginx is running
+      systemd:
+        name: nginx
+      register: nginx_status
+
+    - name: Print Nginx service status
+      debug:
+        msg: "Nginx is {{ nginx_status.status.ActiveState }} on {{ inventory_hostname }}"
+
+    - name: Ensure Nginx starts on reboot (verify enabled)
+      command: systemctl is-enabled nginx
+      register: nginx_enabled
+      changed_when: false
+
+    - name: Assert Nginx is enabled
+      assert:
+        that: nginx_enabled.stdout == "enabled"
+        fail_msg: "Nginx is NOT enabled for auto-start"
+        success_msg: "Nginx auto-start confirmed"
+
+    - name: Open port 80 in UFW (if active)
+      ufw:
+        rule: allow
+        port: "80"
+        proto: tcp
+      ignore_errors: true

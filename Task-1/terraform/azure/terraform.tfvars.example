@@ -1,0 +1,5 @@
+azure_subscription_id = "YOUR_AZURE_SUBSCRIPTION_ID_HERE"
+azure_location        = "East US"
+project_name          = "multicloud-dr"
+vm_size               = "Standard_B2s"
+admin_username        = "azureuser"
